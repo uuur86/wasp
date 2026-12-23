@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.2.0
+
+### Added
+- Per-field `show_if` option: show a field only while other fields hold given values
+  (`[ 'field' => 'mode', 'values' => [ 'a', 'b' ] ]`, `'value'` for one value, or a list of conditions that
+  must all hold). The server renders the row with WordPress' `hidden` class when the condition fails, and
+  `assets/js/wasp-show-if.js` updates it while the form is edited. Hidden fields stay in the form and keep
+  their values. `Wasp::normalize_show_if()`, `show_if_matches()`, `get_show_if_rules()`.
+
 ## 3.1.0
 
 ### Added

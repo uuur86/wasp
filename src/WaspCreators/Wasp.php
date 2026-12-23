@@ -36,7 +36,7 @@ class Wasp {
 	 *
 	 * @var string
 	 */
-	const VERSION = '3.1.0';
+	const VERSION = '3.2.0';
 
 	/**
 	 * Form title
@@ -339,6 +339,14 @@ class Wasp {
 	 * @var array
 	 */
 	protected $inherit_keys = [];
+
+	/**
+	 * Visibility rules of fields that show only while other fields hold given values.
+	 *
+	 * @since 3.2.0
+	 * @var array
+	 */
+	protected $show_if_rules = [];
 
 	/**
 	 * Name of the hidden input group that carries the "override" toggles.
@@ -1073,6 +1081,7 @@ class Wasp {
 			'placeholder'       => null,
 			'presets'           => null,
 			'inherit'           => true,
+			'show_if'           => null,
 		];
 
 		$args = array_intersect_key( $args, $accepted );
@@ -1152,6 +1161,7 @@ class Wasp {
 			'presets'           => isset( $presets ) ? $presets : '',
 			'field_type'        => isset( $field_type ) ? $field_type : 'url',
 			'inherit'           => ( false !== $args['inherit'] ) && ( 'file_input' !== $type ),
+			'show_if'           => self::normalize_show_if( $args['show_if'] ),
 		];
 
 		if ( ! empty( $default ) ) {
@@ -1284,6 +1294,24 @@ class Wasp {
 				'empty_label'  => $this->fallback_args['empty_label'],
 				'revert_label' => $this->fallback_args['revert_label'],
 				'auto'         => $this->fallback_args['auto_override'],
+			];
+		}
+
+		if ( ! empty( $args['show_if'] ) ) {
+			$row_class           = 'wasp-show-if wasp-show-if--' . $args['id'];
+			$field_args['class'] = $row_class . ( $this->show_if_matches( $args['show_if'] ) ? '' : ' hidden' );
+
+			$this->show_if_rules[] = [
+				'row'        => 'wasp-show-if--' . $args['id'],
+				'conditions' => array_map(
+					function ( $condition ) {
+						return [
+							'name'   => $this->settings_name . '[' . $condition['field'] . ']',
+							'values' => $condition['values'],
+						];
+					},
+					$args['show_if']
+				),
 			];
 		}
 
@@ -1963,6 +1991,10 @@ class Wasp {
 			$this->form_reset->enqueue_scripts();
 		}
 
+		if ( $this->show_if_rules ) {
+			$this->enqueue_show_if_assets();
+		}
+
 		if ( $this->has_fallback() ) {
 			$this->enqueue_inherit_assets();
 
@@ -2365,6 +2397,99 @@ class Wasp {
 	 */
 	public function get_capability() {
 		return $this->capability;
+	}
+
+
+
+	/**
+	 * Turns a show_if field option into a list of conditions that must all hold.
+	 *
+	 * Accepts one condition ( [ 'field' => 'mode', 'values' => [ 'a', 'b' ] ], or 'value' for a
+	 * single value ) or a list of them.
+	 *
+	 * @since 3.2.0
+	 *
+	 * @param mixed $show_if Field option.
+	 * @return array[] Conditions with keys field and values (strings); empty when none is valid.
+	 */
+	public static function normalize_show_if( $show_if ) {
+		if ( ! is_array( $show_if ) || ! $show_if ) {
+			return [];
+		}
+
+		$list   = isset( $show_if['field'] ) ? [ $show_if ] : $show_if;
+		$result = [];
+
+		foreach ( $list as $condition ) {
+			if ( ! is_array( $condition ) || empty( $condition['field'] ) || ! is_string( $condition['field'] ) ) {
+				continue;
+			}
+
+			if ( array_key_exists( 'values', $condition ) ) {
+				$values = (array) $condition['values'];
+			} elseif ( array_key_exists( 'value', $condition ) ) {
+				$values = [ $condition['value'] ];
+			} else {
+				continue;
+			}
+
+			$result[] = [
+				'field'  => $condition['field'],
+				'values' => array_values( array_map( 'strval', array_filter( $values, 'is_scalar' ) ) ),
+			];
+		}
+
+		return $result;
+	}
+
+
+
+	/**
+	 * Whether every show_if condition holds for the values the form shows now.
+	 *
+	 * @since 3.2.0
+	 *
+	 * @param array[] $conditions Normalized conditions.
+	 * @return bool
+	 */
+	public function show_if_matches( $conditions ) {
+		foreach ( $conditions as $condition ) {
+			$value   = $this->get_value( $condition['field'] );
+			$current = is_array( $value ) ? array_map( 'strval', array_filter( $value, 'is_scalar' ) ) : [ null === $value ? '' : (string) $value ];
+
+			if ( ! array_intersect( $current, $condition['values'] ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+
+
+	/**
+	 * Visibility rules registered for this form.
+	 *
+	 * @since 3.2.0
+	 * @return array
+	 */
+	public function get_show_if_rules() {
+		return $this->show_if_rules;
+	}
+
+
+
+	/**
+	 * Enqueues the script that shows and hides fields while the form is edited.
+	 *
+	 * Rows start with WordPress' own "hidden" class when their condition does not hold, so the
+	 * page renders right without the script. Hidden fields stay in the form and keep their values.
+	 *
+	 * @since 3.2.0
+	 */
+	protected function enqueue_show_if_assets() {
+		\wp_enqueue_script( 'wasp-show-if', self::asset_url( 'assets/js/wasp-show-if.js' ), [], self::VERSION, true );
+		\wp_add_inline_script( 'wasp-show-if', 'window.waspShowIf = ( window.waspShowIf || [] ).concat( ' . \wp_json_encode( $this->show_if_rules ) . ' );', 'before' );
 	}
 
 

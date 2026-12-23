@@ -267,6 +267,23 @@ On multisite the form posts to `network/edit.php?action=<page>` and is saved by 
 (`network_admin_edit_<page>`, nonce and capability checked). On a single site it falls back
 to the normal `options.php` flow.
 
+## Fields shown only for some values of another field
+
+```php
+[
+	'type'    => 'text_input',
+	'name'    => 'api_region',
+	'label'   => __( 'Region', 'plugindomain' ),
+	'show_if' => [ 'field' => 'provider', 'values' => [ 'aws', 'gcp' ] ],
+],
+```
+
+- `'value' => 'aws'` checks one value; a list of conditions must all hold.
+- The row starts hidden (WordPress' `hidden` class) when the condition fails, and changes as soon as the
+  controlling field changes. Radios and checkboxes count only when checked.
+- Hidden fields stay in the form, so saving keeps their values.
+- A theme whose CSS sets `display` on settings rows must keep `tr.hidden` hidden (`display: none`).
+
 ## Default values from another layer, with per-field override
 
 Show values inherited from another layer (for example network defaults on a sub-site, or a

@@ -256,6 +256,73 @@ class LayeredSettingsTest extends BaseTestCase {
 	}
 
 	/**
+	 * A show_if field starts hidden when its condition fails and registers its rule.
+	 */
+	public function test_show_if_rows_follow_the_controlling_value() {
+
+		$this->options['site_settings'] = [ 'mode' => 'a' ];
+
+		$conf            = $this->conf();
+		$conf['items'][] = [
+			'type'    => 'text_input',
+			'name'    => 'only_b',
+			'show_if' => [
+				'field'  => 'mode',
+				'values' => [ 'b' ],
+			],
+		];
+
+		$conf['items'][] = [
+			'type'    => 'text_input',
+			'name'    => 'a_or_b',
+			'show_if' => [
+				[
+					'field' => 'mode',
+					'value' => 'a',
+				],
+			],
+		];
+
+		$wasp = new Wasp( 'page', 'site', 'wasp' );
+		$wasp->load_form( $conf );
+
+		$this->assertStringContainsString( ' hidden', $this->fields['site_settings_only_b']['class'] );
+		$this->assertStringNotContainsString( 'hidden', $this->fields['site_settings_a_or_b']['class'] );
+		$this->assertArrayNotHasKey( 'class', $this->fields['site_settings_title'] );
+
+		$rules = $wasp->get_show_if_rules();
+
+		$this->assertCount( 2, $rules );
+		$this->assertSame( 'site_settings[mode]', $rules[0]['conditions'][0]['name'] );
+		$this->assertSame( [ 'b' ], $rules[0]['conditions'][0]['values'] );
+
+	}
+
+	/**
+	 * Invalid show_if options are ignored.
+	 */
+	public function test_show_if_normalization() {
+
+		$this->assertSame( [], Wasp::normalize_show_if( 'mode' ) );
+		$this->assertSame( [], Wasp::normalize_show_if( [ 'field' => 'mode' ] ) );
+		$this->assertSame(
+			[
+				[
+					'field'  => 'mode',
+					'values' => [ '1', 'a' ],
+				],
+			],
+			Wasp::normalize_show_if(
+				[
+					'field'  => 'mode',
+					'values' => [ 1, 'a', [ 'nested' ] ],
+				]
+			)
+		);
+
+	}
+
+	/**
 	 * Only overridden, unlocked values are saved.
 	 */
 	public function test_only_overrides_are_saved() {
